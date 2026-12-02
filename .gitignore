@@ -1,0 +1,11 @@
+.env
+.env.*
+*.pgpass
+*.dump
+*.backup
+*.csv
+*.pem
+*.key
+*-private.sql
+backups/
+node_modules/

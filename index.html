@@ -1,106 +1,260 @@
 <!doctype html>
 <html lang="ko">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Class Q&A | 수업 질문 게시판</title>
-<style>
-:root{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;color:#17243b;background:#f5f7fb;font-synthesis:none}*{box-sizing:border-box}body{margin:0}.wrap{max-width:960px;margin:auto;padding:26px 18px 70px}header{background:linear-gradient(120deg,#233b76,#4967b9);color:#fff;padding:40px 0}header h1{font-size:clamp(28px,4vw,42px);margin:7px 0}header p{opacity:.86;margin:0}.eyebrow{font-size:12px;letter-spacing:2px;font-weight:800;color:#dbe7ff}.card{background:white;border:1px solid #e1e6f1;border-radius:16px;padding:24px;box-shadow:0 8px 24px #2434610b;margin-top:20px}.grid{display:grid;grid-template-columns:1.2fr .8fr;gap:18px}.hint{color:#647087;font-size:13px;line-height:1.65}.muted{color:#6b7488}.pill{display:inline-block;padding:4px 10px;border-radius:30px;background:#e8efff;color:#3659aa;font-size:12px;font-weight:700}.pending{background:#fff0cc;color:#8b5b00}.rejected{background:#ffe9e9;color:#a83d3d}label{display:block;font-weight:700;margin:14px 0 7px;font-size:14px}input,textarea,select{width:100%;border:1px solid #cdd5e4;border-radius:9px;padding:12px;font:inherit;background:white;color:inherit}textarea{resize:vertical;min-height:125px}button{border:0;border-radius:9px;background:#3658ac;color:white;padding:11px 16px;font:inherit;font-weight:700;cursor:pointer}button:hover{filter:brightness(.95)}button:disabled{opacity:.5;cursor:not-allowed}.secondary{background:#eaf0fc;color:#294d99}.danger{background:#fae7e8;color:#a63a43}.actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:14px}.question{padding:17px 0;border-top:1px solid #e7ecf5}.question:first-child{border-top:0}.qtop{display:flex;gap:12px;justify-content:space-between;align-items:start}.qtop h3{margin:0 0 8px;font-size:17px}.answer{background:#f0f5ff;border-radius:10px;padding:12px;margin-top:13px;white-space:pre-wrap;line-height:1.6}.bodytext{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}.msg{min-height:22px;font-size:13px;margin-top:12px;color:#3559a6}.error{color:#aa3434}.toprow{display:flex;gap:8px;align-items:center;justify-content:space-between}.hide{display:none!important}footer{margin-top:25px;color:#7b8496;text-align:center;font-size:12px}.admin-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 12px}.admin-tab{background:#edf1f8;color:#34445f;border:1px solid #dbe2f0}.admin-tab.active{background:#3658ac;color:#fff;border-color:#3658ac}.admin-tab:focus-visible{outline:3px solid #8eb5ff;outline-offset:2px}.pdf-download{margin:12px 0 3px}.pdf-download button{background:#eaf0fc;color:#294d99}.answeredit{min-height:80px}#adminPanel .question{background:#fafbfe;border:1px solid #e5e9f2;border-radius:12px;padding:15px;margin:10px 0}@media(max-width:700px){.grid{grid-template-columns:1fr}.card{padding:18px}header{padding:30px 0}}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#172b50">
+  <meta name="description" content="HERMES에서 수업 질문을 등록하고 선생님의 답변을 확인하세요.">
+  <title>HERMES | Student–Teacher Q&A System</title>
+  <link rel="icon" href="./assets/hermes-icon.png" type="image/png" sizes="64x64">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./js/app.mjs"></script>
 </head>
 <body>
-<header><div class="wrap" style="padding-top:0;padding-bottom:0"><div class="eyebrow">STUDENT QUESTION CENTER</div><h1>Class Q&A</h1><p>궁금한 점을 자유롭게 질문하고, 선생님의 답변을 확인하세요.</p></div></header>
-<main class="wrap">
-<section id="setupWarning" class="card" style="border-color:#e5b96e;background:#fff9ef"><strong>사이트 연결 설정이 필요합니다.</strong><p class="hint">index.html 맨 아래 SUPABASE_URL 및 SUPABASE_PUBLISHABLE_KEY를 자신의 Supabase 프로젝트 값으로 바꾼 뒤 GitHub에 저장해 주세요.</p></section>
-<div class="grid">
- <section class="card"><div class="toprow"><h2 style="margin:0">질문 작성</h2><span class="pill">로그인 불필요</span></div><p class="hint">닉네임에는 학번을 기록하세요. 질문은 선생님이 승인한 뒤 공개됩니다.</p>
- <form id="questionForm"><label for="name">닉네임</label><input id="name" maxlength="30" required placeholder="예: 1801"><label for="title">질문 제목</label><input id="title" maxlength="150" required placeholder="교과서 페이지 or 전국연합학력평가 문항번호로 기입해주세요"><label for="body">질문 내용</label><textarea id="body" maxlength="5000" required placeholder="질문 내용을 구체적으로 적어주세요"></textarea><label for="pdfFile">PDF 자료 첨부 (선택)</label><input id="pdfFile" type="file" accept=".pdf,application/pdf" aria-describedby="pdfHelp"><p id="pdfHelp" class="hint">PDF 파일 1개, 최대 5MB · 첨부 파일은 담당 교사만 열람할 수 있습니다. 개인정보가 포함된 파일은 올리지 마세요.</p><div class="actions"><button id="submitBtn" type="submit">질문 제출하기</button></div><div id="submitMsg" class="msg" role="status"></div></form></section>
- <section class="card"><h2 style="margin:0 0 12px">이용 안내</h2><p class="hint">① 질문을 작성해 주세요.<br>② 선생님이 적절한 질문인지 확인합니다.<br>③ 승인된 질문과 답변은 아래 목록에 공개됩니다.</p><p class="hint">학생의 질문은 익명에 가까운 닉네임 방식이므로 개인 상담이나 성적처럼 민감한 내용은 별도로 문의해 주세요.</p><hr style="border:0;border-top:1px solid #e6eaf2;margin:20px 0"><details><summary style="cursor:pointer;font-weight:700">교사용 관리자 로그인</summary><form id="loginForm"><label for="adminEmail">이메일</label><input id="adminEmail" type="email" autocomplete="username" required><label for="adminPw">비밀번호</label><input id="adminPw" type="password" autocomplete="current-password" required><div class="actions"><button type="submit">로그인</button></div><div id="loginMsg" class="msg" role="status"></div></form><div id="loggedIn" class="hide"><p class="hint" id="adminLabel"></p><button id="logoutBtn" type="button" class="secondary">로그아웃</button></div></details></section>
-</div>
-<section class="card"><div class="toprow"><h2 style="margin:0">공개 Q&A</h2><button class="secondary" id="refreshBtn" type="button">새로고침</button></div><label for="search">질문 검색</label><input id="search" placeholder="제목 또는 질문 내용 검색"><div id="publicMsg" class="msg" role="status"></div><div id="publicList"></div></section>
-<section class="card hide" id="adminPanel"><div class="toprow"><h2 style="margin:0">관리자: 질문 검토·답변</h2><button class="secondary" type="button" id="adminRefresh">새로고침</button></div><p class="hint">탭별로 질문을 확인할 수 있습니다. 반려한 질문은 반려 탭에 보관되며, 승인 전 질문은 학생에게 노출되지 않습니다.</p><nav class="admin-tabs" aria-label="관리자 질문 상태별 보기"><button type="button" class="admin-tab active" data-status="pending" aria-pressed="true">승인대기 (0)</button><button type="button" class="admin-tab" data-status="approved" aria-pressed="false">승인완료 (0)</button><button type="button" class="admin-tab" data-status="rejected" aria-pressed="false">반려 (0)</button></nav><div id="adminMsg" class="msg" role="status"></div><div id="adminList"></div></section>
-<footer>Powered by GitHub Pages & Supabase · 수업용 Q&A</footer>
-</main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script>
-// ★ 이 두 값만 자신의 Supabase 설정으로 변경하세요.
-const SUPABASE_URL = 'https://nawkmncljvuzjeijlzmo.supabase.co';
-const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_CJWM95gRdxYwRsYfjR0MKw_68tuIzq0';
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="wordmark" id="home-link" href="#top" aria-label="HERMES 학생 화면">
+        <img src="./assets/hermes-icon.png" alt="" width="42" height="42">
+        <span>HERMES</span>
+      </a>
+      <nav class="header-nav" aria-label="주 메뉴">
+        <a class="nav-link" href="#questions" id="board-link">공개 Q&A</a>
 
-const $=id=>document.getElementById(id);
-const PDF_BUCKET = 'question-pdfs';
-const MAX_PDF_BYTES = 5 * 1024 * 1024;
-const configured=SUPABASE_URL.startsWith('https://') && SUPABASE_PUBLISHABLE_KEY!=='PASTE_YOUR_SUPABASE_PUBLISHABLE_KEY_HERE';
-let db=null,publicRows=[],adminRows=[],selectedAdminStatus='pending';
-function say(id,text,error=false){$(id).textContent=text;$(id).className='msg'+(error?' error':'');}
-function elt(tag,cls,text){const x=document.createElement(tag);if(cls)x.className=cls;if(text!==undefined)x.textContent=text;return x;}
-function showTime(raw){return new Date(raw).toLocaleString('ko-KR',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});}
-function addQuestion(container,q,admin=false){
- const box=elt('article','question');const top=elt('div','qtop'),lhs=elt('div');lhs.append(elt('h3','',q.title));lhs.append(elt('div','hint',`${q.author_name} · ${showTime(q.created_at)}`));top.append(lhs);
- const state=q.status==='approved'?(q.answer?'답변완료':'답변대기'):q.status==='rejected'?'반려':'승인대기';top.append(elt('span','pill '+(q.status==='pending'?'pending':q.status==='rejected'?'rejected':''),state));box.append(top,elt('p','bodytext',q.body));
- if(admin && q.pdf_path){const pdfRow=elt('div','pdf-download');const getPdf=elt('button','secondary','📄 첨부 PDF 다운로드');getPdf.type='button';getPdf.onclick=async()=>{getPdf.disabled=true;getPdf.textContent='PDF 링크 생성 중...';try{const {data,error}=await db.storage.from(PDF_BUCKET).createSignedUrl(q.pdf_path,60,{download:'student-question.pdf'});if(error)throw error;const a=document.createElement('a');a.href=data.signedUrl;a.download='student-question.pdf';a.rel='noopener noreferrer';document.body.append(a);a.click();a.remove();}catch(e){say('adminMsg','첨부 PDF 열기 실패: '+e.message,true);}finally{getPdf.disabled=false;getPdf.textContent='📄 첨부 PDF 다운로드';}};pdfRow.append(getPdf);box.append(pdfRow);}
- if(q.answer){const ans=elt('div','answer');ans.append(elt('strong','', '교사 답변'));ans.append(elt('div','bodytext',q.answer));box.append(ans);}
- if(admin){const label=elt('label','','교사 답변 (선택 사항)');const textarea=elt('textarea','answeredit');textarea.value=q.answer||'';textarea.maxLength=5000;const buttons=elt('div','actions');
- for(const [status,txt,cls] of [['approved','승인 / 답변 저장',''],['rejected','반려','danger'],['pending','승인대기로 변경','secondary']]){const b=elt('button',cls,txt);b.type='button';b.onclick=async()=>{const answer=textarea.value.trim();if(answer.length>5000)return alert('답변은 5000자 이내로 작성해 주세요.');b.disabled=true;try{const changes={status,answer:answer||null,answered_at:answer?new Date().toISOString():null};const {error}=await db.from('questions').update(changes).eq('id',q.id);if(error)throw error;say('adminMsg','변경사항이 저장되었습니다.');await Promise.all([loadAdmin(),loadPublic()]);}catch(e){say('adminMsg',e.message,true);}finally{b.disabled=false;}};buttons.append(b);}box.append(label,textarea,buttons);}
- container.append(box);
-}
-async function loadPublic(){if(!db)return; say('publicMsg','질문 목록을 불러오는 중...');const {data,error}=await db.from('questions').select('id,author_name,title,body,answer,created_at,answered_at,status').eq('status','approved').order('created_at',{ascending:false}).limit(100);if(error){say('publicMsg','불러오기 실패: '+error.message,true);return;}publicRows=data||[];renderPublic();}
-function renderPublic(){const term=$('search').value.toLocaleLowerCase().trim();const rows=publicRows.filter(q=>[q.title,q.body,q.answer||''].some(s=>s.toLocaleLowerCase().includes(term)));$('publicList').replaceChildren();say('publicMsg',rows.length?`${rows.length}개의 공개 질문`:'표시할 질문이 없습니다.');rows.forEach(q=>addQuestion($('publicList'),q));}
-function renderAdmin(){
- const statuses=[['pending','승인대기'],['approved','승인완료'],['rejected','반려']];
- for(const [status,label] of statuses){const btn=document.querySelector('.admin-tab[data-status="'+status+'"]');
-  const selected=status===selectedAdminStatus;btn.classList.toggle('active',selected);btn.setAttribute('aria-pressed',String(selected));
-  btn.textContent=label+' ('+adminRows.filter(q=>q.status===status).length+')';}
- const rows=adminRows.filter(q=>q.status===selectedAdminStatus);
- $('adminList').replaceChildren();
- say('adminMsg',rows.length?`${rows.length}개 질문을 표시 중 (최근 조회한 최대 200개 기준)`:'이 분류에 질문이 없습니다.');
- rows.forEach(q=>addQuestion($('adminList'),q,true));
-}
-async function loadAdmin(){
- if(!db)return;
- const {data:{user},error:authError}=await db.auth.getUser();
- if(authError||!user||user.id!==ADMIN_USER_UID.trim()){$('adminPanel').classList.add('hide');adminRows=[];return;}
- const {data,error}=await db.from('questions').select('id,author_name,title,body,answer,created_at,answered_at,status,pdf_path').order('created_at',{ascending:false}).limit(200);
- if(error){say('adminMsg','질문 불러오기 실패: '+error.message,true);return;}
- adminRows=data||[];
- $('adminPanel').classList.remove('hide');renderAdmin();
-}
+        <button class="button button-outline" id="google-login" type="button">Google로 로그인</button>
+        <details class="account-menu" id="student-menu" hidden>
+          <summary class="button button-outline">학생 메뉴</summary>
+          <div class="account-menu-links">
+            <button class="button button-outline" id="menu-profile" type="button">학생 프로필</button>
+            <button class="button button-outline" id="menu-mine" type="button">나의 질문</button>
+            <button class="button button-outline" id="student-logout" type="button">로그아웃</button>
+          </div>
+        </details>
+        <button class="button button-outline teacher-link" id="teacher-entry" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z"/></svg>
+          <span id="teacher-entry-label">교사 로그인</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+  <div class="preview-banner" id="preview-banner" hidden>로컬 미리보기 · 샘플 데이터로 작동합니다.</div>
+  <main class="shell main" id="main" tabindex="-1">
+    <noscript><p class="notice">HERMES를 이용하려면 브라우저에서 JavaScript를 켜 주세요.</p></noscript>
+    <p class="list-message" id="account-notice" role="status"></p>
+    <p class="notice" id="startup-error" role="alert" hidden></p>
+    <div id="student-view">
+      <section class="hero" id="top" aria-labelledby="hero-title">
+        <div class="hero-content">
+          <h1 id="hero-title" tabindex="-1" lang="en">HERMES</h1>
+          <p class="hero-subtitle" lang="en">Student–Teacher Q&amp;A System</p>
+          <p class="hero-slogan" lang="en">Beyond Questions, Towards Understanding.</p>
+          <p class="hero-description">수업에서 생긴 질문을 남기고, 선생님의 답변을 확인하세요.</p>
+          <button class="button button-primary" id="ask-button" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            질문 등록
+          </button>
+        </div>
+        <div class="hero-art">
+          <img src="./assets/hermes-owl.png" alt="두 말풍선을 품은 HERMES 부엉이" width="384" height="384">
+        </div>
+      </section>
 
-// ★ 위 SQL에 사용한 교사 UID를 여기에 붙여 넣으세요 (화면 표시용 보조 검사).
-// 실제 승인·답변 권한은 Supabase RLS에서 최종 검사합니다.
-const ADMIN_USER_UID='342c4b80-baca-40df-818a-f975bd9ba7e6';
-async function updateSession(){if(!db)return;const {data:{user}}=await db.auth.getUser();$('loginForm').classList.toggle('hide',!!user);$('loggedIn').classList.toggle('hide',!user);$('adminLabel').textContent=user?'로그인됨: '+user.email:'';if(user && user.id===ADMIN_USER_UID){await loadAdmin();}else{$('adminPanel').classList.add('hide');}}
-$('questionForm').addEventListener('submit',async event=>{
- event.preventDefault();
- if(!db)return say('submitMsg','Supabase 연결 설정이 필요합니다.',true);
- const b=$('submitBtn');b.disabled=true;
- let uploadedPath=null;
- try{
-  const payload={author_name:$('name').value.trim(),title:$('title').value.trim(),body:$('body').value.trim()};
-  if(!payload.author_name||!payload.title||!payload.body)throw Error('모든 항목을 작성하세요.');
-  const file=$('pdfFile').files[0];
-  if(file){
-   if(file.size===0||file.size>MAX_PDF_BYTES)throw Error('PDF는 5MB 이하여야 합니다.');
-   if(!file.name.toLowerCase().endsWith('.pdf'))throw Error('PDF 파일만 첨부할 수 있습니다.');
-   const magic=await file.slice(0,5).text();
-   if(magic!=='%PDF-')throw Error('올바른 PDF 파일인지 확인해 주세요.');
-   say('submitMsg','PDF 파일을 업로드하는 중...');
-   uploadedPath='incoming/'+crypto.randomUUID()+'.pdf';
-   const {error:uploadError}=await db.storage.from(PDF_BUCKET).upload(uploadedPath,file,{contentType:'application/pdf',upsert:false});
-   if(uploadError)throw uploadError;
-   payload.pdf_path=uploadedPath;
-  }
-  say('submitMsg','질문을 등록하는 중...');
-  const {error}=await db.from('questions').insert(payload);
-  if(error)throw error;
-  $('questionForm').reset();
-  say('submitMsg','질문이 접수됐습니다. 선생님 승인 후 공개됩니다.');
- }catch(e){
-  say('submitMsg','질문 제출 실패: '+e.message+(uploadedPath?' · 파일 업로드에 성공했더라도 질문 저장이 실패했다면 관리자에게 알려주세요.':''),true);
- }finally{b.disabled=false;}
-});
-$('loginForm').addEventListener('submit',async event=>{event.preventDefault();if(!db)return; say('loginMsg','로그인 중...');const {error}=await db.auth.signInWithPassword({email:$('adminEmail').value.trim(),password:$('adminPw').value});$('adminPw').value='';if(error)return say('loginMsg','로그인 실패: '+error.message,true);say('loginMsg','');await updateSession();});
-document.querySelectorAll('.admin-tab').forEach(btn=>{btn.addEventListener('click',()=>{selectedAdminStatus=btn.dataset.status;renderAdmin();});});
-$('logoutBtn').onclick=async()=>{await db.auth.signOut();adminRows=[];await updateSession();};$('refreshBtn').onclick=loadPublic;$('adminRefresh').onclick=loadAdmin;$('search').oninput=renderPublic;
-if(configured){$('setupWarning').classList.add('hide');db=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);db.auth.onAuthStateChange(()=>setTimeout(updateSession,0));loadPublic();updateSession();}else{say('publicMsg','Supabase 연결 정보를 입력하면 목록이 표시됩니다.');}
-</script>
-</body></html>
+      <div class="board-layout">
+        <section class="board" id="questions" aria-labelledby="public-title">
+          <div class="section-heading">
+            <div>
+              <h2 id="public-title" tabindex="-1">공개 Q&amp;A</h2>
+              <p>선생님이 승인한 질문과 답변을 확인할 수 있습니다.</p>
+            </div>
+            <button class="button button-outline refresh-button" id="public-refresh" type="button" aria-label="공개 질문 새로고침" title="새로고침">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6.3M20 5v6h-6"/></svg>
+            </button>
+          </div>
+          <div class="search-field">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></svg>
+            <label class="sr-only" for="public-search">제목, 질문 내용, 답변 검색</label>
+            <input id="public-search" type="search" maxlength="150" placeholder="제목, 질문 내용, 답변 검색">
+          </div>
+          <p class="list-message" id="public-status" role="status"></p>
+          <div class="question-list" id="public-list"></div>
+          <button class="button button-outline more-button" id="public-more" type="button" hidden>질문 더 보기</button>
+        </section>
+        <aside class="guide" aria-labelledby="guide-title">
+          <h2 id="guide-title">이용 안내</h2>
+          <ol>
+            <li><strong>질문을 작성해요</strong><span>Google 로그인 후 학생 프로필을 등록하고, 교사 승인을 받으면 질문할 수 있어요.</span></li>
+            <li><strong>선생님이 확인해요</strong><span>질문은 선생님이 승인한 뒤 공개돼요.</span></li>
+            <li><strong>공개 답변을 읽어요</strong><span>답변은 해당 질문 아래에서 확인할 수 있어요.</span></li>
+          </ol>
+          <p class="guide-note">학번, 실명, 연락처는 쓰지 마세요. 개인 상담이나 성적 문의는 선생님께 별도로 문의해 주세요.</p>
+        </aside>
+      </div>
+    </div>
+
+
+    <section class="admin-view" id="student-account" aria-labelledby="student-title" hidden>
+      <header class="admin-heading">
+        <div>
+          <h1 id="student-title" tabindex="-1">내 학습 공간</h1>
+          <p>학생 프로필과 내가 등록한 질문을 확인하세요.</p>
+        </div>
+        <button class="button button-primary" id="student-ask" type="button">질문 등록</button>
+      </header>
+      <p class="list-message" id="student-status" role="status"></p>
+      <div class="account-layout">
+        <section class="guide profile-panel" id="profile-panel" aria-labelledby="profile-title">
+          <h2 id="profile-title" tabindex="-1">학생 프로필</h2>
+          <p id="profile-state" class="list-message" role="status"></p>
+          <button type="button" class="button button-outline" id="profile-refresh">프로필 새로고침</button>
+          <form id="profile-form" hidden>
+            <p class="field-help">학적 정보는 교사에게만 제공되며, 교사가 재학 여부를 확인한 뒤 이용을 승인합니다.</p>
+            <div class="form-field"><label for="profile-school">학교</label><input id="profile-school" name="school" maxlength="100" required></div>
+            <div class="form-field"><label for="profile-name">이름</label><input id="profile-name" name="student_name" maxlength="50" required></div>
+            <div class="profile-fields">
+              <div class="form-field"><label for="profile-year">학년도</label><input id="profile-year" name="school_year" type="number" min="2000" max="2100" required></div>
+              <div class="form-field"><label for="profile-grade">학년</label><input id="profile-grade" name="grade" type="number" min="1" max="12" required></div>
+              <div class="form-field"><label for="profile-class">반</label><input id="profile-class" name="class_no" type="number" min="1" max="99" required></div>
+              <div class="form-field"><label for="profile-number">번호</label><input id="profile-number" name="student_no" type="number" min="1" max="99" required></div>
+            </div>
+            <button class="button button-primary" id="profile-submit" type="submit">프로필 등록</button>
+          </form>
+          <dl class="profile-data" id="profile-data" hidden></dl>
+        </section>
+        <section aria-labelledby="mine-title">
+          <div class="section-heading">
+            <div><h2 id="mine-title" tabindex="-1">나의 질문</h2><p>접수 상태와 선생님 답변을 확인할 수 있습니다.</p></div>
+            <button type="button" class="button button-outline" id="mine-refresh">새로고침</button>
+          </div>
+          <div class="search-field">
+            <label for="mine-search" class="sr-only">나의 질문 검색</label>
+            <input id="mine-search" type="search" maxlength="150" placeholder="내 질문이나 답변 검색">
+          </div>
+          <p class="list-message" id="mine-status" role="status"></p>
+          <div class="question-list" id="mine-list"></div>
+          <button type="button" class="button button-outline more-button" id="mine-more" hidden>질문 더 보기</button>
+        </section>
+      </div>
+    </section>
+    <section class="admin-view" id="admin-view" aria-labelledby="admin-title" hidden>
+      <header class="admin-heading">
+        <div>
+          <h1 id="admin-title" tabindex="-1">질문 관리</h1>
+          <p>질문과 첨부파일을 검토하고 교사 답변을 작성할 수 있습니다.</p>
+        </div>
+        <button class="button button-outline" id="logout-button" type="button">로그아웃</button>
+      </header>
+      <p class="list-message" id="session-status" role="status"></p>
+
+      <div class="status-tabs admin-sections" role="group" aria-label="교사 업무">
+        <button type="button" class="status-tab" id="manage-questions" aria-pressed="true">질문 검토</button>
+        <button type="button" class="status-tab" id="manage-students" aria-pressed="false">학생 계정</button>
+      </div>
+      <div id="admin-questions-pane">
+      <div class="history-filter" id="history-filter" hidden>
+        <p id="history-name"></p>
+        <button type="button" class="button button-outline" id="history-clear">전체 질문 보기</button>
+      </div>
+      <div class="admin-toolbar">
+        <div class="status-tabs" role="group" aria-label="질문 상태">
+          <button type="button" class="status-tab" data-status="pending" aria-pressed="true">승인대기 <span aria-label="건수 확인 전">–</span></button>
+          <button type="button" class="status-tab" data-status="approved" aria-pressed="false">승인완료 <span aria-label="건수 확인 전">–</span></button>
+          <button type="button" class="status-tab" data-status="rejected" aria-pressed="false">반려 <span aria-label="건수 확인 전">–</span></button>
+        </div>
+        <div class="admin-search">
+          <div class="search-field">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></svg>
+            <label class="sr-only" for="admin-search">제목, 내용, 답변, 과거 필명 검색</label>
+            <input id="admin-search" type="search" maxlength="150" placeholder="제목, 내용, 답변, 과거 필명 검색">
+          </div>
+          <button class="button button-outline refresh-button" id="admin-refresh" type="button" aria-label="관리자 질문 새로고침" title="새로고침">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6.3M20 5v6h-6"/></svg>
+          </button>
+        </div>
+      </div>
+      <p class="list-message" id="admin-status" role="status"></p>
+      <p class="list-message" id="admin-action-status" role="status"></p>
+      <div class="question-list" id="admin-list"></div>
+      <button class="button button-outline more-button" id="admin-more" type="button" hidden>질문 더 보기</button>
+
+      </div>
+      <section id="accounts-pane" aria-labelledby="accounts-title" hidden>
+        <div class="section-heading">
+          <div><h2 id="accounts-title" tabindex="-1">학생 계정 관리</h2><p>학적 정보를 확인한 뒤 이용을 승인하거나 제한하세요.</p></div>
+          <button type="button" class="button button-outline" id="accounts-refresh">새로고침</button>
+        </div>
+        <div class="search-field">
+          <label for="accounts-search" class="sr-only">학생 이름과 학교 검색</label>
+          <input id="accounts-search" type="search" maxlength="150" placeholder="이름 또는 학교 검색">
+        </div>
+        <p class="list-message" id="accounts-feedback" role="status"></p>
+        <p class="list-message" id="accounts-status" role="status"></p>
+        <div class="question-list" id="accounts-list"></div>
+        <button type="button" id="accounts-more" class="button button-outline more-button" hidden>학생 더 보기</button>
+      </section>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <span>HERMES · 안성고등학교 공통영어</span>
+      <span>Developed by 최규환T</span>
+    </div>
+  </footer>
+
+  <dialog id="question-dialog" aria-labelledby="question-dialog-title">
+    <div class="dialog-inner">
+      <div class="dialog-heading">
+        <h2 id="question-dialog-title">질문 등록</h2>
+        <button class="button button-outline close-button" type="button" data-close="question-dialog" aria-label="질문 등록 닫기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <p id="question-guide" class="form-guide">질문은 로그인한 계정으로 접수됩니다. 선생님이 공개 내용을 확인한 뒤 게시되며, 제목·본문·PDF에 학번이나 실명, 연락처를 적지 마세요.</p>
+      <form id="question-form" aria-describedby="question-guide">
+        <div class="form-field">
+          <label for="question-title">질문 제목</label>
+          <input id="question-title" name="title" maxlength="150" required autofocus placeholder="예: 교과서 42쪽 3번 문장">
+        </div>
+        <div class="form-field">
+          <label for="question-body">질문 내용</label>
+          <textarea id="question-body" name="body" maxlength="5000" rows="5" required placeholder="어떤 부분이 궁금한지 적어 주세요."></textarea>
+        </div>
+        <div class="form-field">
+          <label for="question-pdf">PDF 첨부 <span>(선택)</span></label>
+          <input id="question-pdf" name="pdf" type="file" accept=".pdf,application/pdf" aria-describedby="pdf-guide">
+          <p id="pdf-guide" class="field-help">PDF 1개, 최대 5MB. 첨부파일은 교사 검토 화면에서 확인합니다.</p>
+        </div>
+        <p class="list-message" id="question-status" role="status"></p>
+        <div class="dialog-actions">
+          <button class="button button-outline" type="button" data-close="question-dialog">닫기</button>
+          <button class="button button-primary" id="question-submit" type="submit">질문 제출</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="login-dialog" aria-labelledby="login-title">
+    <div class="dialog-inner">
+      <div class="dialog-heading">
+        <h2 id="login-title">교사 로그인</h2>
+        <button class="button button-outline close-button" type="button" data-close="login-dialog" aria-label="로그인 닫기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <p id="preview-login" class="form-guide" hidden>미리보기 계정은 <code>teacher@example.test</code>이며 비밀번호는 <code>hermes-preview</code>입니다.</p>
+      <form id="login-form">
+        <div class="form-field">
+          <label for="login-email">이메일</label>
+          <input id="login-email" name="email" type="email" autocomplete="username" required autofocus>
+        </div>
+        <div class="form-field">
+          <label for="login-password">비밀번호</label>
+          <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <p class="list-message" id="login-status" role="status"></p>
+        <div class="dialog-actions">
+          <button class="button button-primary" id="login-submit" type="submit">로그인</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+</body>
+</html>
