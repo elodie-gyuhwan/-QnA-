@@ -44,15 +44,30 @@ async function prepare(path) {
     throw new Error('The private snapshot does not match the expected 4 questions and 2 public copies.');
   }
 
-  const [captureSql, verifySql, migration, rollback] = await Promise.all([
-    'operations/capture-cutover.sql', 'operations/verify-cutover.sql',
+  const [captureSql, verifySql, storageCapabilitySql, migration, rollback] = await Promise.all([
+    'operations/capture-cutover.sql', 'operations/verify-cutover.sql', 'operations/check-storage-policy-capability.sql',
     'migrations/20261202090100_student_access.sql', 'operations/rollback-student-access.sql'
   ].map(file => readFile(new URL(file, sqlRoot), 'utf8')));
   const reviewLock = 'lock table public.hermes_legacy_review in share mode;';
+  const lockTimeout = "set local lock_timeout = '5s';";
   const queryBody = sql => sql.trim().replace(/;$/, '');
-  if (!migration.includes(reviewLock) || !migration.trimEnd().endsWith('commit;')) {
-    throw new Error('The cutover migration changed. Review the transaction boundaries before preparing it again.');
+  if (!migration.includes(reviewLock) || !migration.trimEnd().endsWith('commit;') || !rollback.includes(lockTimeout)) {
+    throw new Error('The SQL templates changed. Review the transaction boundaries before preparing them again.');
   }
+
+  const storageGuard = `do $release_storage$
+begin
+  if not exists (
+    select 1 from (
+${queryBody(storageCapabilitySql)}
+    ) capability
+    where capability.sql_role = 'postgres' and capability.storage_policy_ddl_ok
+      and capability.storage_rls_enabled and capability.storage_table_access_ok
+  ) then
+    raise exception 'Storage policy management, RLS, or table permissions are not ready';
+  end if;
+end
+$release_storage$;`;
 
   const before = `${reviewLock}
 lock table storage.buckets, storage.objects in share row exclusive mode;
@@ -82,7 +97,8 @@ ${queryBody(verifySql)}
       and verified.question_sha256 = '${capture.question_sha256}'
       and verified.public_copy_sha256 = '${capture.public_copy_sha256}'
       and verified.anon_can_read_view and verified.anon_cannot_read_originals
-      and verified.anon_cannot_read_profiles and verified.review_table_removed and verified.pdf_bucket_ok
+      and verified.anon_cannot_read_profiles and verified.review_table_removed
+      and verified.pdf_bucket_ok and verified.pdf_storage_policies_ok
   ) then
     raise exception 'The cutover did not preserve the expected rows or permissions';
   end if;
@@ -90,9 +106,10 @@ end
 $release_after$;
 commit;`;
 
-  const cutoverSql = migration.replace('begin;', "begin;\nset local lock_timeout = '5s';")
+  const cutoverSql = migration.replace('begin;', () => `begin;\n${lockTimeout}\n${storageGuard}`)
     .replace(reviewLock, () => before).replace(/commit;\s*$/, () => after + '\n');
-  const rollbackSql = rollback.replace('REPLACE_WITH_PRIVATE_SNAPSHOT_BASE64', snapshotBase64);
+  const rollbackSql = rollback.replace(lockTimeout, () => `${lockTimeout}\n${storageGuard}`)
+    .replace('REPLACE_WITH_PRIVATE_SNAPSHOT_BASE64', snapshotBase64);
   const directory = dirname(capturePath);
   const createNew = { encoding: 'utf8', flag: 'wx', mode: 0o600 };
   await writeFile(join(directory, 'cutover-private.sql'), cutoverSql, createNew);

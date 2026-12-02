@@ -14,6 +14,10 @@ declare
   default_column text;
   default_expression text;
   statement text;
+  rollback_policy_names text[] := array[
+    'hermes_pdf_rollback_insert_block', 'hermes_pdf_rollback_select_boundary',
+    'hermes_pdf_rollback_update_block', 'hermes_pdf_rollback_delete_block'
+  ];
 begin
   if snapshot->>'version' is distinct from '1'
      or snapshot->>'database' is distinct from current_database()
@@ -25,6 +29,12 @@ begin
      or snapshot#>>'{bucket,id}' is distinct from 'question-pdfs'
      or to_regclass('public.hermes_legacy_review') is not null then
     raise exception 'The snapshot does not match this cutover';
+  end if;
+
+  if (select jsonb_build_object('id', b.id, 'public', b.public, 'file_size_limit', b.file_size_limit,
+                               'allowed_mime_types', b.allowed_mime_types)
+      from storage.buckets b where b.id = 'question-pdfs') is distinct from snapshot->'bucket' then
+    raise exception 'The PDF bucket settings changed since the backup; review the bucket before rollback';
   end if;
 
   -- Retype the archived rows so session timezone and JSON representation cannot cause false drift.
@@ -96,11 +106,35 @@ begin
   drop policy hermes_pdf_teacher_read on storage.objects;
   drop policy hermes_pdf_update_boundary on storage.objects;
   drop policy hermes_pdf_delete_boundary on storage.objects;
-  update storage.buckets b
-  set public = saved.public, file_size_limit = saved.file_size_limit, allowed_mime_types = saved.allowed_mime_types
-  from jsonb_populate_record(null::storage.buckets, snapshot->'bucket') saved
-  where b.id = saved.id;
-  if not found then raise exception 'The PDF bucket was not found'; end if;
+
+  if (select coalesce(jsonb_agg(to_jsonb(p) order by p.tablename, p.policyname), '[]'::jsonb)
+      from pg_policies p
+      where p.schemaname = 'storage' and p.tablename in ('objects', 'buckets')) is distinct from (
+        select coalesce(jsonb_agg(value order by value->>'tablename', value->>'policyname'), '[]'::jsonb)
+        from jsonb_array_elements(snapshot->'storage_policies')
+        where value->>'tablename' <> 'objects' or not ((value->>'policyname') = any(rollback_policy_names))
+      ) then
+    raise exception 'Existing Storage policies changed since the backup; review Storage before rollback';
+  end if;
+
+  -- The old site can resume text questions while PDF writes remain closed.
+  create policy hermes_pdf_rollback_insert_block on storage.objects
+  as restrictive for insert to anon, authenticated with check (bucket_id <> 'question-pdfs');
+
+  create policy hermes_pdf_rollback_select_boundary on storage.objects
+  as restrictive for select to anon, authenticated using (
+    bucket_id <> 'question-pdfs' or (
+      (select auth.uid()) = '342c4b80-baca-40df-818a-f975bd9ba7e6'::uuid
+      and (select auth.jwt())->'amr' @> '[{"method":"password"}]'::jsonb
+    )
+  );
+
+  create policy hermes_pdf_rollback_update_block on storage.objects
+  as restrictive for update to anon, authenticated
+  using (bucket_id <> 'question-pdfs') with check (bucket_id <> 'question-pdfs');
+
+  create policy hermes_pdf_rollback_delete_block on storage.objects
+  as restrictive for delete to anon, authenticated using (bucket_id <> 'question-pdfs');
 
   drop table public.student_profiles;
   drop function hermes_private.can_submit(), hermes_private.is_google_student(), hermes_private.is_teacher(),

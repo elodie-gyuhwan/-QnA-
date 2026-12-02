@@ -18,8 +18,13 @@ begin
   ) then
     raise exception 'The migration owner cannot serve the reviewed public view under RLS';
   end if;
-  if not exists (select from storage.buckets where id = 'question-pdfs')
-     or not (select relrowsecurity from pg_class where oid = 'storage.objects'::regclass)
+  if not exists (
+       select from storage.buckets where id = 'question-pdfs' and public is false
+         and file_size_limit between 1 and 5242880 and allowed_mime_types = array['application/pdf']::text[]
+     ) then
+    raise exception 'Set question-pdfs to a private, PDF-only bucket with a limit of at most 5 MiB in Storage before cutover';
+  end if;
+  if not (select relrowsecurity from pg_class where oid = 'storage.objects'::regclass)
      or not exists (
        select from pg_attribute
        where attrelid = 'storage.objects'::regclass and attname = 'owner_id' and not attisdropped
@@ -223,12 +228,6 @@ revoke all on table public.hermes_public_questions from public, anon, authentica
 grant select on table public.hermes_public_questions to anon, authenticated;
 
 -- Restrictive policies fence this bucket even if an old permissive policy is still active.
-update storage.buckets
-set public = false,
-    file_size_limit = least(coalesce(file_size_limit, 5242880), 5242880),
-    allowed_mime_types = array['application/pdf']::text[]
-where id = 'question-pdfs';
-
 create policy hermes_pdf_insert_boundary on storage.objects
 as restrictive for insert to anon, authenticated with check (
   bucket_id <> 'question-pdfs' or (
@@ -249,6 +248,12 @@ as restrictive for update to anon, authenticated
 using (bucket_id <> 'question-pdfs') with check (bucket_id <> 'question-pdfs');
 create policy hermes_pdf_delete_boundary on storage.objects
 as restrictive for delete to anon, authenticated using (bucket_id <> 'question-pdfs');
+
+-- Reopening uploads after a prior rollback is part of this same transaction.
+drop policy if exists hermes_pdf_rollback_insert_block on storage.objects;
+drop policy if exists hermes_pdf_rollback_select_boundary on storage.objects;
+drop policy if exists hermes_pdf_rollback_update_block on storage.objects;
+drop policy if exists hermes_pdf_rollback_delete_block on storage.objects;
 
 drop table public.hermes_legacy_review;
 notify pgrst, 'reload schema';

@@ -32,15 +32,24 @@ Google OAuth는 학생의 계정 소유를 확인합니다. 교사는 제출된 
 4. [권한 전환 마이그레이션](migrations/20261202090100_student_access.sql)과 새 정적 사이트의 공개를 같은 작업 창에서 진행합니다. 기존 프런트엔드는 원본 테이블을 조회하므로 권한 전환 뒤 새 버전이 반영되기 전까지 공개 목록이 잠시 표시되지 않을 수 있습니다. 트랜잭션이 성공하면 기존 질문의 원본 작성자·질문·답변·첨부와 상태는 보존되고, 과거 질문의 `author_uid`는 비어 있습니다. 공개 게시판에는 검토된 승인 글이 계속 표시됩니다.
 5. 승인된 격리 환경에서 비로그인 공개 조회, 실제 Google 리디렉션과 새로고침 후 로그인 복원, 학생 프로필 등록, 교사 승인·제한, 작성자 이력, PDF 저장과 서명 링크를 확인합니다. 기존 교사 계정에는 같은 이메일·비밀번호를 사용합니다. 운영에서 확인이 필요하면 테스트 데이터 작성 대신 승인된 범위에서 설정과 기존 공개 페이지를 조회합니다.
 
+### 호스팅 프로젝트의 Storage 권한 확인
+
+운영 SQL Editor의 `postgres`로 [Storage 권한 점검](operations/check-storage-policy-capability.sql)을 실행합니다. `storage_policy_ddl_ok`, `storage_table_access_ok`, `storage_rls_enabled`가 모두 `true`여야 합니다. 호스팅에서는 `supautils.policy_grants`로 정책 생성·수정·삭제 권한을 위임하므로 `storage_owner_access`가 `false`여도 실행 조건을 충족할 수 있습니다. [Supabase 호스팅 권한](https://supabase.com/kb/troubleshooting/revoking-privileges-on-storage-pg_cron-vault-and-extension-objects-has-no-effect-916576) · [Supautils의 정책 권한 위임](https://github.com/supabase/supautils#manage-policies)
+
+Dashboard **Storage → Files → Policies**에서 정책 목록과 추가·수정·삭제 메뉴를 확인할 수 있습니다. 이 화면의 새 정책 양식은 `PERMISSIVE` 정책을 만듭니다. HERMES의 `RESTRICTIVE` 정책은 기존의 익명 업로드 정책에 대해서도 차단을 적용해야 하므로 SQL Editor에서 4-D와 함께 적용합니다. [Supabase Storage 가이드](https://supabase.com/docs/guides/storage/quickstart#add-security-rules) · [Storage 정책 생성 양식 소스](https://github.com/supabase/supabase/blob/master/apps/studio/components/interfaces/Storage/StoragePolicies/StoragePolicies.utils.ts)
+
+`question-pdfs`는 비공개이고, 허용 MIME은 `application/pdf`, 최대 크기는 5 MiB 이하여야 합니다. 4-D와 롤백은 이 설정을 검증합니다. 설정을 바꿔야 하는 환경에서는 Dashboard의 **Storage → Buckets → question-pdfs → Edit bucket**에서 수정하고, 새 설정 기준으로 전환 직전 백업을 다시 캡처합니다. [Supabase 버킷 크기 제한](https://supabase.com/kb/troubleshooting/upload-file-size-restrictions-Y4wQLT)
+
 ### 무료 프로젝트의 운영 전환과 복구
 
 이번 운영 전환의 기준은 질문 4건, 승인 2건, 검토 사본 2건, 첨부 0건입니다. 무료 요금제에서는 자동 백업과 PITR을 사용할 수 없으므로 전환 직전 논리 백업을 보관합니다. [Supabase 무료 요금제 백업](https://supabase.com/kb/faqs/platform/free-plan-backups)
 
 1. 4-C가 0행이면 SQL Editor의 `postgres`로 [전환 직전 캡처](operations/capture-cutover.sql)를 실행합니다. `ready = true`인 한 행을 CSV로 원본 그대로 내보내 접근이 제한된 Git 저장소 외부 폴더에 저장합니다. `private_snapshot_base64`에는 질문 원본과 검토 사본이 들어 있으므로 CSV와 복구 SQL을 채팅, 공유 쿼리, Git에 넣지 않습니다.
-2. `node scripts/prepare-cutover.mjs "<전환 직전 캡처 CSV의 절대 경로>"`로 같은 비공개 폴더에 `cutover-private.sql`과 `rollback-private.sql`을 준비합니다. 전환 파일은 원본 질문·공개 사본·정책과 권한의 해시를 잠금 안에서 대조하고, 공개 뷰와 개인정보 접근 권한을 확인한 뒤 커밋합니다. 원본 질문이나 운영 설정이 캡처 후 바뀌면 트랜잭션이 실패하므로 최신 캡처를 새 폴더로 내보냅니다.
+2. `node scripts/prepare-cutover.mjs "<전환 직전 캡처 CSV의 절대 경로>"`로 같은 비공개 폴더에 `cutover-private.sql`과 `rollback-private.sql`을 준비합니다. 두 파일은 시작할 때 Storage 정책 실행 권한을 점검합니다. 전환 파일은 원본 질문·공개 사본·정책과 권한의 해시를 잠금 안에서 대조하고, 공개 뷰와 개인정보 접근 권한 및 새 PDF 정책 6개를 확인한 뒤 커밋합니다. 원본 질문이나 운영 설정이 캡처 후 바뀌면 트랜잭션이 실패하므로 최신 캡처를 새 폴더로 내보냅니다.
 3. 프로젝트 전체 복구가 필요할 때를 대비해 Supabase CLI로 역할·스키마·데이터를 내보내고, 관리 스키마의 사용자 정의 정책과 Auth 설정도 문서에 따라 확보합니다. 이 전체 백업의 복원과 구 버전 사이트 동작을 별도 Supabase 프로젝트에서 검증합니다. 파일 본문은 Storage에서 별도로 백업합니다. [Supabase CLI 백업 및 복원](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore)
 4. 승인된 작업 창에서 `cutover-private.sql` 전체를 실행하고, [전환 후 점검](operations/verify-cutover.sql)의 원본·공개 사본 해시와 건수를 캡처와 비교합니다. 그다음 준비한 커밋을 Pages 게시 브랜치에 반영하고 Actions 배포 성공과 실제 페이지를 확인합니다.
-5. 전환 SQL이 커밋 전에 실패하면 트랜잭션을 종료한 뒤 기존 테이블과 검토 사본이 남아 있는지 확인합니다. 커밋 후 즉시 되돌려야 하면, 원본과 공개 사본이 그대로이고 학생 프로필 및 PDF가 생기기 전일 때 `rollback-private.sql`을 사용합니다. 이 파일은 잠금 안에서 변경 여부를 확인하고 기존 정책·권한·기본값·버킷 설정과 검토 사본을 복구합니다. 신규 데이터나 수정이 감지되면 복구 SQL이 중단되므로 먼저 그 데이터를 별도로 보존하고 복구 범위를 결정합니다. Pages까지 갱신됐다면 전환 전 사이트 커밋도 같은 작업 창에서 복원합니다.
+5. 전환 SQL이 커밋 전에 실패하면 트랜잭션을 종료한 뒤 기존 테이블과 검토 사본이 남아 있는지 확인합니다. 커밋 후 즉시 되돌려야 하면, 원본과 공개 사본이 그대로이고 학생 프로필 및 PDF가 생기기 전일 때 `rollback-private.sql`을 사용합니다. 잠금 안에서 기존 Storage 정책과 버킷 설정을 백업과 대조하고 질문의 정책·권한·기본값과 검토 사본을 복구합니다. 롤백 중에도 `question-pdfs`를 비공개로 유지하며, 복구 후 해당 버킷에 대한 업로드·수정·삭제는 닫고 교사 비밀번호 세션의 열람만 허용합니다. 신규 데이터나 수정이 감지되면 복구 SQL이 중단되므로 먼저 해당 데이터를 보존하고 복구 범위를 결정합니다.
+6. Pages까지 갱신됐다면 전환 전 사이트 커밋도 같은 작업 창에서 복원합니다. 이전 사이트에서는 본문 질문 등록을 재개할 수 있습니다. 첨부 제출을 다시 열 때는 롤백 직후의 정책까지 새로 캡처하고 4-D를 실행합니다. 4-D는 승인 학생의 정책이 적용되는 같은 트랜잭션에서 롤백 중에 추가한 PDF 제한을 제거합니다.
 
 ## 권한과 데이터 범위
 

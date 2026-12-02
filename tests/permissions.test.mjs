@@ -49,7 +49,7 @@ test('PostgreSQL enforces student and teacher permissions using synthetic record
   try {
     await prepareLegacySchema(db);
     await db.exec([
-      "insert into storage.buckets values ('question-pdfs', true, 10000000, null), ('untouched', true, null, null);",
+      "insert into storage.buckets values ('question-pdfs', false, 5242880, array['application/pdf']), ('untouched', true, null, null);",
       "insert into storage.objects values ('question-pdfs', 'incoming/old.pdf', null), ('untouched', 'existing.pdf', null);",
       "insert into questions (author_name, title, body, answer, status, pdf_path) values ('Legacy name', 'old title', 'original private text', 'original answer', 'approved', 'incoming/old.pdf'), ('Legacy pending', 'old pending', 'older private', null, 'pending', null);"
     ].join('\n'));
@@ -176,7 +176,7 @@ test('Cutover and rollback preserve the four legacy rows, two public copies, and
   try {
     await prepareLegacySchema(db);
     await db.exec(`
-      insert into storage.buckets values ('question-pdfs', false, 3000000, null);
+      insert into storage.buckets values ('question-pdfs', false, 3000000, array['application/pdf']);
       alter table public.questions alter column status set default 'rejected';
       alter table public.questions force row level security;
       create policy fixture_old_anon_read on public.questions as restrictive for select to anon
@@ -199,6 +199,20 @@ test('Cutover and rollback preserve the four legacy rows, two public copies, and
 
     const capture = await operation('capture-cutover.sql');
     const verify = await operation('verify-cutover.sql');
+    const checkStorage = await operation('check-storage-policy-capability.sql');
+    await db.exec('create role fixture_storage_operator; grant usage on schema storage to fixture_storage_operator;');
+    await db.exec('set role fixture_storage_operator');
+    assert.equal((await db.query(checkStorage)).rows[0].storage_policy_ddl_ok, false);
+    await db.exec('reset role');
+    await db.query('select set_config($1, $2, false)', [
+      'supautils.policy_grants', '{"fixture_storage_operator":["storage.objects"]}'
+    ]);
+    await db.exec('set role fixture_storage_operator');
+    const { rows: [delegated] } = await db.query(checkStorage);
+    assert.equal(delegated.storage_owner_access, false);
+    assert.equal(delegated.delegated_policy_ddl, true);
+    assert.equal(delegated.storage_policy_ddl_ok, true);
+    await db.exec('reset role');
     const before = (await db.query(capture)).rows[0];
     assert.equal(before.ready, true);
     assert.equal(before.question_rows, 4);
@@ -223,7 +237,10 @@ test('Cutover and rollback preserve the four legacy rows, two public copies, and
     assert.equal(after.question_sha256, before.question_sha256);
     assert.equal(after.public_copy_sha256, before.public_copy_sha256);
     for (const key of ['anon_can_read_view', 'anon_cannot_read_originals', 'anon_cannot_read_profiles',
-      'review_table_removed', 'pdf_bucket_ok']) assert.equal(after[key], true, key);
+      'review_table_removed', 'pdf_bucket_ok', 'pdf_storage_policies_ok']) assert.equal(after[key], true, key);
+    await db.exec('begin; drop policy hermes_pdf_insert_boundary on storage.objects;');
+    assert.equal((await db.query(verify)).rows[0].pdf_storage_policies_ok, false);
+    await db.exec('rollback');
 
     const rollback = operatorSql.rollback;
     await db.exec("update public.questions set public_body = 'New published edit' where id = 1");
@@ -233,18 +250,44 @@ test('Cutover and rollback preserve the four legacy rows, two public copies, and
       'New published edit');
     await db.exec('update public.questions set public_body = $body$Reviewed Original body 1$body$ where id = 1');
 
+    await db.exec('alter policy fixture_old_storage on storage.objects using (false)');
+    await assert.rejects(db.exec(rollback), /Existing Storage policies changed/);
+    await db.exec('rollback');
+    await db.exec('alter policy fixture_old_storage on storage.objects using (true)');
+
     await db.exec(rollback);
     await db.exec("set timezone = 'UTC'");
     const restored = (await db.query(capture)).rows[0];
     assert.equal(restored.ready, true);
     assert.equal(restored.question_sha256, before.question_sha256);
     assert.equal(restored.public_copy_sha256, before.public_copy_sha256);
-    assert.equal(restored.metadata_sha256, before.metadata_sha256);
-    assert.deepEqual(parseSnapshot(restored.private_snapshot_base64), snapshot);
+    const restoredSnapshot = parseSnapshot(restored.private_snapshot_base64);
+    const recoveryPolicies = restoredSnapshot.storage_policies.filter(p => p.policyname.startsWith('hermes_pdf_rollback_'));
+    assert.equal(recoveryPolicies.length, 4);
+    assert.ok(recoveryPolicies.every(p => p.permissive === 'RESTRICTIVE'));
+    restoredSnapshot.storage_policies = restoredSnapshot.storage_policies.filter(p => !recoveryPolicies.includes(p));
+    assert.deepEqual(restoredSnapshot, snapshot);
     assert.equal((await db.query("select to_regnamespace('hermes_private') is null as removed")).rows[0].removed, true);
     await db.exec('set role anon');
     assert.deepEqual((await db.query('select id from public.questions order by id')).rows, [{ id: 1 }, { id: 2 }]);
+    await assert.rejects(db.query("insert into storage.objects (bucket_id, name) values ('question-pdfs', 'incoming/legacy.pdf')"),
+      /row-level security/);
     await db.exec('reset role');
+
+    await db.exec("begin; insert into storage.objects (bucket_id, name) values ('question-pdfs', 'legacy.pdf'); set local role authenticated;");
+    await db.query("select set_config('request.jwt.claim.sub', $1, true)", [teacher]);
+    await db.exec(`select set_config('request.jwt.claims', '{"amr":[{"method":"oauth"}]}', true);`);
+    assert.equal((await db.query("select name from storage.objects where bucket_id = 'question-pdfs'")).rows.length, 0);
+    await db.exec(`select set_config('request.jwt.claims', '{"amr":[{"method":"password"}]}', true);`);
+    assert.equal((await db.query("select name from storage.objects where bucket_id = 'question-pdfs'")).rows.length, 1);
+    assert.equal((await db.query("delete from storage.objects where bucket_id = 'question-pdfs'")).affectedRows, 0);
+    await db.exec('rollback');
+
+    const retry = await prepareOperatorSql(restored);
+    await db.exec(retry.cutover);
+    assert.equal((await db.query(verify)).rows[0].pdf_storage_policies_ok, true);
+    await db.exec(retry.rollback);
+    assert.equal((await db.query(capture)).rows[0].metadata_sha256, restored.metadata_sha256);
   } finally {
     await db.close();
   }
