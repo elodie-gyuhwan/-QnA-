@@ -4,7 +4,7 @@
 
 *Beyond Questions, Towards Understanding.*
 
-안성고등학교 공통영어 질의응답 게시판입니다. 공개 질문과 답변을 로그인 없이 읽을 수 있습니다. 학생은 Google로 로그인해 학적 정보를 등록한 뒤 교사 승인을 받으면 질문과 PDF를 제출할 수 있습니다.
+안성고등학교 공통영어 질의응답 게시판입니다. 학생은 Google로 로그인해 학적 정보를 등록하고 교사 승인을 받으면 게시판을 열람·검색하고 질문과 PDF를 제출할 수 있습니다. 등록한 질문과 처리 상태는 학생 메뉴에서 확인합니다. 교사는 기존 관리자 계정으로 로그인합니다.
 
 ## 로컬 미리보기
 
@@ -27,7 +27,7 @@ node scripts/preview.mjs
 
 ## 회귀 및 권한 테스트
 
-기준 커밋은 리브랜딩 전의 `df64fef`입니다. 기존 교사 이메일 로그인, 공개 목록 및 검색, 승인·반려·답변, PDF 다운로드와 함께 학생 프로필, 질문 이력, 이용 제한을 검증합니다.
+로컬 브라우저에서 로그인·승인대기 화면, 승인된 게시판과 검색, 열람 중 이용 제한, 로그아웃, 학생 질문 이력, 교사 승인·반려·답변 및 PDF 다운로드를 검증합니다.
 
 ```powershell
 node --test tests/api.test.mjs
@@ -36,12 +36,22 @@ node --test tests/browser.test.mjs
 
 첫 명령은 Supabase 클라이언트 호출을 모의 객체로 검증합니다. 두 번째 명령은 로컬 샘플 서버와 Chrome, Chromium 또는 Edge를 사용합니다. 실행 파일을 찾지 못하면 `CHROME_BIN` 환경 변수에 경로를 지정합니다.
 
-PostgreSQL 권한 테스트는 PGlite 0.3.14로 합성 데이터베이스를 구성해 두 SQL을 실제 PostgreSQL 엔진에서 실행합니다. PGlite는 앱의 런타임 의존성이 아닙니다. 내려받은 PGlite 패키지의 `dist/index.js` 절대 경로를 아래 환경 변수에 지정합니다.
+PostgreSQL 권한 테스트는 PGlite 0.3.14에서 합성 데이터로 SQL 마이그레이션과 롤백을 실행합니다. 내려받은 시험용 PGlite 패키지의 `dist/index.js` 절대 경로를 지정합니다.
 
 ```powershell
 $env:HERMES_PGLITE = 'C:\path\to\pglite\dist\index.js'
 node --test tests/permissions.test.mjs
 ```
+
+네이티브 PostgreSQL과 PostgREST 바이너리를 지정하면 테스트가 루프백에서 임시 데이터베이스를 시작하고 역할별 HTTP 응답을 검증합니다. 운영 토큰이나 데이터는 사용하지 않습니다.
+
+```powershell
+$env:HERMES_PG_BIN = 'C:\path\to\pgsql\bin'
+$env:HERMES_POSTGREST = 'C:\path\to\postgrest.exe'
+node --test tests/rest.test.mjs
+```
+
+Windows에서 PostgreSQL이 한글 경로의 UTF-8 초기화를 거부하면, 바이너리 경로와 `HERMES_REST_TEMP`에 영문 경로를 지정합니다.
 
 ## 코드 구조
 

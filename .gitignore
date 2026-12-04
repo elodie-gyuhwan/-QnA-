@@ -3,6 +3,7 @@
 *.pgpass
 *.dump
 *.backup
+*.dpapi
 *.csv
 *.pem
 *.key

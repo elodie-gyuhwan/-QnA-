@@ -14,14 +14,13 @@
   <a class="skip-link" href="#main">본문으로 건너뛰기</a>
   <header class="site-header">
     <div class="shell header-inner">
-      <a class="wordmark" id="home-link" href="#top" aria-label="HERMES 학생 화면">
+      <a class="wordmark" id="home-link" href="#top" aria-label="HERMES 홈">
         <img src="./assets/hermes-icon.png" alt="" width="42" height="42">
         <span>HERMES</span>
       </a>
       <nav class="header-nav" aria-label="주 메뉴">
-        <a class="nav-link" href="#questions" id="board-link">공개 Q&A</a>
+        <a class="nav-link" href="#questions" id="board-link" hidden>질문 게시판</a>
 
-        <button class="button button-outline" id="google-login" type="button">Google로 로그인</button>
         <details class="account-menu" id="student-menu" hidden>
           <summary class="button button-outline">학생 메뉴</summary>
           <div class="account-menu-links">
@@ -30,9 +29,9 @@
             <button class="button button-outline" id="student-logout" type="button">로그아웃</button>
           </div>
         </details>
-        <button class="button button-outline teacher-link" id="teacher-entry" type="button">
+        <button class="button button-outline teacher-link" id="teacher-entry" type="button" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z"/></svg>
-          <span id="teacher-entry-label">교사 로그인</span>
+          질문 관리
         </button>
       </nav>
     </div>
@@ -40,9 +39,22 @@
   <div class="preview-banner" id="preview-banner" hidden>로컬 미리보기 · 샘플 데이터로 작동합니다.</div>
   <main class="shell main" id="main" tabindex="-1">
     <noscript><p class="notice">HERMES를 이용하려면 브라우저에서 JavaScript를 켜 주세요.</p></noscript>
-    <p class="list-message" id="account-notice" role="status"></p>
-    <p class="notice" id="startup-error" role="alert" hidden></p>
-    <div id="student-view">
+    <section class="login-view" id="login-view" aria-labelledby="access-title">
+      <div class="login-card">
+        <img class="login-mark" src="./assets/hermes-owl.png" alt="" width="112" height="112">
+        <h1 id="access-title" tabindex="-1" lang="en">HERMES</h1>
+        <p class="hero-subtitle" lang="en">Student–Teacher Q&amp;A System</p>
+        <p class="hero-slogan" lang="en">Beyond Questions, Towards Understanding.</p>
+        <p class="login-description">교사 승인을 받은 학생과 교사가 질문 게시판을 이용할 수 있습니다.</p>
+        <div class="login-actions">
+          <button class="button button-primary" id="google-login" type="button" disabled>Google로 로그인</button>
+          <button class="button button-outline" id="teacher-login" type="button" disabled>교사 관리자 로그인</button>
+          <button class="button button-outline" id="retry-signout" type="button" hidden>로그아웃 다시 시도</button>
+        </div>
+        <p class="list-message" id="account-notice" role="status"></p>
+      </div>
+    </section>
+    <div id="student-view" hidden>
       <section class="hero" id="top" aria-labelledby="hero-title">
         <div class="hero-content">
           <h1 id="hero-title" tabindex="-1" lang="en">HERMES</h1>
@@ -63,7 +75,7 @@
         <section class="board" id="questions" aria-labelledby="public-title">
           <div class="section-heading">
             <div>
-              <h2 id="public-title" tabindex="-1">공개 Q&amp;A</h2>
+              <h2 id="public-title" tabindex="-1">질문 게시판</h2>
               <p>선생님이 승인한 질문과 답변을 확인할 수 있습니다.</p>
             </div>
             <button class="button button-outline refresh-button" id="public-refresh" type="button" aria-label="공개 질문 새로고침" title="새로고침">
@@ -83,8 +95,8 @@
           <h2 id="guide-title">이용 안내</h2>
           <ol>
             <li><strong>질문을 작성해요</strong><span>Google 로그인 후 학생 프로필을 등록하고, 교사 승인을 받으면 질문할 수 있어요.</span></li>
-            <li><strong>선생님이 확인해요</strong><span>질문은 선생님이 승인한 뒤 공개돼요.</span></li>
-            <li><strong>공개 답변을 읽어요</strong><span>답변은 해당 질문 아래에서 확인할 수 있어요.</span></li>
+            <li><strong>선생님이 확인해요</strong><span>승인된 질문은 질문 게시판에 올라와요.</span></li>
+            <li><strong>답변을 확인해요</strong><span>답변은 해당 질문 아래에서 확인할 수 있어요.</span></li>
           </ol>
           <p class="guide-note">학번, 실명, 연락처는 쓰지 마세요. 개인 상담이나 성적 문의는 선생님께 별도로 문의해 주세요.</p>
         </aside>
@@ -98,7 +110,7 @@
           <h1 id="student-title" tabindex="-1">내 학습 공간</h1>
           <p>학생 프로필과 내가 등록한 질문을 확인하세요.</p>
         </div>
-        <button class="button button-primary" id="student-ask" type="button">질문 등록</button>
+        <button class="button button-primary" id="student-ask" type="button" hidden>질문 등록</button>
       </header>
       <p class="list-message" id="student-status" role="status"></p>
       <div class="account-layout">

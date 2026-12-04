@@ -1,7 +1,7 @@
 import { profileStatuses } from './api.mjs';
 import { attachQuestionList, byId, message, publicQuestion, renderProfile } from './view.mjs';
 
-export function attachStudentAccount({ api, navigate, ask, logout }) {
+export function attachStudentAccount({ api, navigate, ask, logout, onProfileChange }) {
   const pane = byId('student-account');
   const menu = byId('student-menu');
   const studentStatus = byId('student-status');
@@ -13,6 +13,7 @@ export function attachStudentAccount({ api, navigate, ask, logout }) {
   const askButton = byId('student-ask');
   let user = null;
   let profile = null;
+  let profileFailed = false;
   let profileTicket = 0;
   const history = attachQuestionList({
     prefix: 'mine',
@@ -24,34 +25,45 @@ export function attachStudentAccount({ api, navigate, ask, logout }) {
     profileForm.hidden = !user || Boolean(profile);
     profileData.hidden = !profile;
     profileRefresh.hidden = !profile;
-    askButton.disabled = profile?.status !== 'approved';
+    askButton.hidden = profile?.status !== 'approved';
     renderProfile(profileData, profile);
     message(profileState, profile ? {
       pending: '승인대기 · 선생님이 재학 여부를 확인하고 있습니다.',
-      approved: '승인완료 · 질문 등록과 PDF 첨부를 이용할 수 있어요.',
-      restricted: '이용 제한 · 기존 질문은 볼 수 있으며, 새 질문은 선생님에게 문의해 주세요.'
+      approved: '승인완료 · 질문 게시판과 PDF 첨부를 이용할 수 있어요.',
+      restricted: '이용 제한 · 나의 질문과 처리 상태를 확인할 수 있습니다. 계정 상태는 담당 선생님에게 문의해 주세요.'
     }[profile.status] || profileStatuses[profile.status] : '학생 프로필을 등록해 주세요.');
+    byId('student-title').textContent = {
+      pending: '교사 승인 대기 중', restricted: '학생 이용 제한'
+    }[profile?.status] || '내 학습 공간';
+    onProfileChange(profile);
   }
 
-  async function refreshProfile() {
+  async function refreshProfile({ quiet = false } = {}) {
     if (!user) return null;
     const current = ++profileTicket;
-    message(profileState, '프로필을 불러오는 중입니다.');
+    if (!quiet) message(profileState, '프로필을 불러오는 중입니다.');
     try {
       const record = await api.getProfile(user.id);
       if (current !== profileTicket) return null;
+      const changed = profileFailed || JSON.stringify(record) !== JSON.stringify(profile);
+      if (!record && profile) history.clear();
+      if (record && profileFailed && !pane.hidden) history.load();
+      profileFailed = false;
       profile = record;
-      display();
+      if (!quiet || changed) display();
       return profile;
     } catch {
       if (current === profileTicket) {
+        history.clear();
         profile = null;
-        askButton.disabled = true;
+        profileFailed = true;
+        askButton.hidden = true;
         profileForm.hidden = true;
         profileData.hidden = true;
         profileRefresh.hidden = false;
         renderProfile(profileData, null);
         message(profileState, '프로필을 확인하지 못했어요. 새로고침으로 다시 시도해 주세요.', 'error');
+        onProfileChange(null);
       }
       return null;
     }
@@ -62,6 +74,7 @@ export function attachStudentAccount({ api, navigate, ask, logout }) {
     user = candidate;
     profileTicket++;
     profile = null;
+    profileFailed = false;
     menu.hidden = !user;
     menu.open = false;
     if (!user) pane.hidden = true;
@@ -69,7 +82,8 @@ export function attachStudentAccount({ api, navigate, ask, logout }) {
     profileForm.hidden = true;
     profileData.hidden = true;
     profileRefresh.hidden = true;
-    askButton.disabled = true;
+    askButton.hidden = true;
+    byId('student-title').textContent = '내 학습 공간';
     renderProfile(profileData, null);
     history.clear();
     byId('mine-search').value = '';
@@ -78,12 +92,12 @@ export function attachStudentAccount({ api, navigate, ask, logout }) {
     return true;
   }
 
-  function open(destination = byId('student-title')) {
+  function open(destination = byId('student-title'), { checkProfile = true } = {}) {
     if (!user) return;
     menu.open = false;
     navigate(pane, destination);
-    refreshProfile();
     history.load();
+    if (checkProfile) return refreshProfile();
   }
 
   profileForm.addEventListener('submit', async event => {
@@ -97,6 +111,7 @@ export function attachStudentAccount({ api, navigate, ask, logout }) {
       if (user?.id === owner) {
         profileTicket++;
         profile = record;
+        profileFailed = false;
         profileForm.reset();
         display();
         byId('profile-title').focus();
@@ -110,12 +125,12 @@ export function attachStudentAccount({ api, navigate, ask, logout }) {
     }
   });
 
-  profileRefresh.addEventListener('click', refreshProfile);
+  profileRefresh.addEventListener('click', () => refreshProfile());
   byId('menu-profile').addEventListener('click', () => open(byId('profile-title')));
   byId('menu-mine').addEventListener('click', () => open(byId('mine-title')));
   askButton.addEventListener('click', () => ask(askButton));
   const logoutButton = byId('student-logout');
-  logoutButton.addEventListener('click', () => logout(logoutButton, studentStatus));
+  logoutButton.addEventListener('click', () => logout(logoutButton));
 
   return { setUser, open, refreshProfile, refreshQuestions: history.load, canSubmit: () => profile?.status === 'approved' };
 }

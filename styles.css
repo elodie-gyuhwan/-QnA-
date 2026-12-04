@@ -20,6 +20,7 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
+.admin-view[inert] { visibility: hidden; }
 body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
 h1, h2, h3, p { margin: 0; word-break: keep-all; overflow-wrap: anywhere; }
 h1, h2, h3 { color: var(--strong); line-height: 1.24; letter-spacing: -.035em; }
@@ -111,6 +112,22 @@ h1[tabindex]:focus, h2[tabindex]:focus, main[tabindex]:focus { outline: none; }
 .button-danger:hover:not(:disabled) { background: #fbf0f1; border-color: #c9919a; }
 .teacher-link { white-space: nowrap; }
 .teacher-link svg { inline-size: 17px; block-size: 17px; }
+
+.main:has(.login-view:not([hidden])) { display: grid; place-items: center; padding-block: 28px; }
+.login-view { width: min(100%, 440px); }
+.login-card {
+  padding: clamp(24px, 6vw, 42px);
+  border: 1px solid #dbe4f1;
+  border-radius: 16px;
+  background: #edf2fa;
+  text-align: center;
+}
+.login-mark { width: 112px; height: auto; margin: 0 auto 8px; }
+.login-card h1 { font: 800 clamp(2.4rem, 7vw, 3.5rem) / 1 "Segoe UI", system-ui, sans-serif; letter-spacing: -.035em; }
+.login-card .hero-subtitle { max-width: none; margin-inline: 0; }
+.login-card .hero-slogan { margin-top: 12px; text-wrap: balance; }
+.login-description { margin-top: 20px; font-size: .95rem; }
+.login-actions { display: grid; gap: 10px; max-width: 288px; margin: 22px auto 0; }
 
 .hero {
   display: grid;

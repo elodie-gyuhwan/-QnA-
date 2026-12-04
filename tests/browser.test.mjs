@@ -92,6 +92,21 @@ test('Chromium exercises HERMES on loopback without live services', { timeout: 4
       send('Page.enable'), send('Network.enable'), send('Runtime.enable'),
       cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads, eventsEnabled: true })
     ]);
+    // Change a synthetic profile from outside the page's normal UI, like a concurrent teacher session.
+    const previewApi = await readFile(new URL('../js/preview-api.mjs', import.meta.url), 'utf8');
+    const marker = '  const canReadBoard =';
+    assert.ok(previewApi.includes(marker));
+    const fixtureApi = previewApi.replace(marker, `  addEventListener('hermes-test-profile', event => {
+    profiles.get(student.id).status = event.detail;
+  });\n${marker}`);
+    cdp.on('Fetch.requestPaused', ({ requestId }) => {
+      send('Fetch.fulfillRequest', {
+        requestId, responseCode: 200,
+        responseHeaders: [{ name: 'Content-Type', value: 'text/javascript; charset=utf-8' }],
+        body: Buffer.from(fixtureApi).toString('base64')
+      }).catch(error => exceptions.push(error.message));
+    });
+    await send('Fetch.enable', { patterns: [{ urlPattern: origin + '/js/preview-api.mjs' }] });
 
     async function evaluate(expression) {
       const response = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
@@ -128,31 +143,23 @@ test('Chromium exercises HERMES on loopback without live services', { timeout: 4
     }
 
     await send('Page.navigate', { url: origin + '/' });
-    await waitFor('document.querySelectorAll("#public-list article").length === 3');
+    await waitFor('!document.querySelector("#google-login").disabled');
     assert.match(await evaluate('document.title'), /^HERMES/);
-    assert.ok(await evaluate('document.querySelector(".hero-art img").complete && document.querySelector(".hero-art img").naturalWidth === 384'));
+    assert.ok(await evaluate('document.querySelector(".login-mark").complete && document.querySelector(".login-mark").naturalWidth === 384'));
     assert.equal((await fetch(origin + '/assets/hermes-icon.png')).status, 200);
     assert.equal((await fetch(origin + '/.git/config')).status, 404);
-    assert.equal(await evaluate('document.querySelector("#public-list").textContent.includes("샘플 필명")'), false);
-    assert.equal(await evaluate('document.querySelector("#public-list").textContent.includes("관계대명사")'), false);
+    const boardClosed = 'document.querySelector("#student-view").hidden && document.querySelector("#board-link").hidden && document.querySelector("#public-list").childElementCount === 0';
+    assert.ok(await evaluate(boardClosed));
+    assert.equal(await evaluate('document.querySelector("#login-view").hidden'), false);
     assert.ok(await evaluate('!document.querySelector("#preview-banner").hidden'));
     for (const width of [320, 390, 768, 1440]) await viewport(width, 960);
-    await screenshot('hermes-student-desktop');
+    await screenshot('hermes-login-desktop');
     await viewport(390, 900);
-    await screenshot('hermes-student-mobile');
-    t.diagnostic('Student layouts at 320/390/768/1440 px, private author fields hidden');
-
-    for (const [query, count] of [['빈칸', 1], ['가리키는 표현', 1], ['핵심 주장', 1], ['no matches', 0], ['', 3]]) {
-      await input('#public-search', query);
-      await waitFor('!document.querySelector("#public-list").hasAttribute("aria-busy") && ' +
-        text('#public-status') + '.includes(' + JSON.stringify(count ? count + '개 표시 중' : '일치하는 질문이 없습니다') + ')');
-    }
-    await click('#ask-button');
-    assert.equal(await evaluate('document.querySelector("#question-dialog").open'), false);
-    assert.equal(await evaluate('document.activeElement.id'), 'google-login');
+    await screenshot('hermes-login-mobile');
     await click('#google-login');
     await waitFor('!document.querySelector("#profile-form").hidden');
     assert.ok(await evaluate('document.querySelector("#teacher-entry").hidden'));
+    assert.ok(await evaluate(boardClosed));
     await viewport(390, 900);
     await screenshot('hermes-student-profile');
     for (const [field, value] of [
@@ -161,14 +168,16 @@ test('Chromium exercises HERMES on loopback without live services', { timeout: 4
     ]) await input('#profile-' + field, value);
     await click('#profile-submit');
     await waitFor(text('#profile-state') + '.includes("승인대기")');
-    assert.ok(await evaluate('document.querySelector("#student-ask").disabled'));
+    assert.ok(await evaluate(boardClosed + ' && document.querySelector("#student-ask").hidden'));
+    assert.equal(await evaluate(text('#student-title')), '교사 승인 대기 중');
+    await screenshot('hermes-student-pending');
     await click('#student-menu summary');
     await click('#student-logout');
-    await waitFor('!document.querySelector("#google-login").hidden');
+    await waitFor('!document.querySelector("#login-view").hidden');
     assert.equal(await evaluate(text('#profile-data')), '');
 
     async function teacherLogin(wrongPassword = false) {
-      await click('#teacher-entry');
+      await click('#teacher-login');
       await input('#login-email', 'teacher@example.test');
       if (wrongPassword) {
         await input('#login-password', 'incorrect');
@@ -181,12 +190,12 @@ test('Chromium exercises HERMES on loopback without live services', { timeout: 4
     }
     async function studentLogin() {
       await click('#google-login');
-      await waitFor('!document.querySelector("#student-account").hidden');
+      await waitFor('document.querySelector("#login-view").hidden');
     }
     async function studentLogout() {
       await click('#student-menu summary');
       await click('#student-logout');
-      await waitFor('!document.querySelector("#google-login").hidden && document.querySelector("#mine-list").childElementCount === 0');
+      await waitFor('!document.querySelector("#login-view").hidden && document.querySelector("#mine-list").childElementCount === 0 && ' + boardClosed);
     }
     const first = '#accounts-list article:first-child';
     await teacherLogin(true);
@@ -202,9 +211,23 @@ test('Chromium exercises HERMES on loopback without live services', { timeout: 4
     await waitFor(text(first + ' .badge') + ' === "승인완료"');
     await screenshot('hermes-teacher-students');
     await click('#logout-button');
-    await waitFor('!document.querySelector("#google-login").hidden');
+    await waitFor('!document.querySelector("#login-view").hidden && ' + boardClosed);
 
     await studentLogin();
+    await waitFor('!document.querySelector("#student-view").hidden && document.querySelectorAll("#public-list article").length === 3');
+    assert.equal(await evaluate(text('#public-list') + '.includes("샘플 필명")'), false);
+    assert.equal(await evaluate(text('#public-list') + '.includes("관계대명사")'), false);
+    for (const [query, count] of [['빈칸', 1], ['가리키는 표현', 1], ['핵심 주장', 1], ['no matches', 0], ['', 3]]) {
+      await input('#public-search', query);
+      await waitFor('!document.querySelector("#public-list").hasAttribute("aria-busy") && ' +
+        text('#public-status') + '.includes(' + JSON.stringify(count ? count + '개 표시 중' : '일치하는 질문이 없습니다') + ')');
+    }
+    await evaluate('dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }))');
+    assert.equal(await evaluate('document.querySelector("#public-list").childElementCount'), 0);
+    await evaluate('dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))');
+    await waitFor('document.querySelectorAll("#public-list article").length === 3');
+    await click('#student-menu summary');
+    await click('#menu-mine');
     await waitFor(text('#profile-state') + '.includes("승인완료")');
     await click('#student-ask');
     await waitFor('document.activeElement.id === "question-title"');
@@ -228,6 +251,15 @@ test('Chromium exercises HERMES on loopback without live services', { timeout: 4
     await click('#board-link');
     await click('#public-refresh');
     await waitFor(text('#public-status') + '.includes("3개 표시 중")');
+    await click('#ask-button');
+    await waitFor('document.querySelector("#question-dialog").open');
+    await input('#question-title', '임시 질문 내용');
+    await evaluate('dispatchEvent(new CustomEvent("hermes-test-profile", { detail: "restricted" }))');
+    await waitFor(boardClosed + ' && !document.querySelector("#question-dialog").open');
+    assert.equal(await evaluate('document.querySelector("#question-title").value'), '');
+    await waitFor(text('#mine-list') + '.includes("합성 테스트 질문")');
+    await evaluate('dispatchEvent(new CustomEvent("hermes-test-profile", { detail: "approved" })); dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }))');
+    await waitFor('!document.querySelector("#board-link").hidden');
     await studentLogout();
 
     await teacherLogin();
@@ -290,12 +322,12 @@ test('Chromium exercises HERMES on loopback without live services', { timeout: 4
     await studentLogin();
     await waitFor(text('#profile-state') + '.includes("이용 제한") && ' + text('#mine-list') + '.includes("반려")');
     assert.ok(await evaluate(text('#mine-list') + '.includes("수정한 샘플 답변입니다.")'));
-    assert.ok(await evaluate('document.querySelector("#student-ask").disabled'));
+    assert.ok(await evaluate(boardClosed + ' && document.querySelector("#student-ask").hidden'));
     await studentLogout();
     assert.equal(await evaluate(text('#public-list') + '.includes("합성 테스트 질문")'), false);
     assert.deepEqual(exceptions, []);
     assert.deepEqual(external, []);
-    t.diagnostic('Guest, student profile review, approved submission, private history, public copy, PDF and restricted account');
+    t.diagnostic('Guest sign-in at 320/390/768/1440 px, approval gates, board search, logout and page restore, own history and PDF');
     t.diagnostic('No external HTTP requests or uncaught client errors');
   } finally {
     browser.kill();

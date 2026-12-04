@@ -19,6 +19,7 @@ function stub() {
       const query = {
         select(fields, options) { record('select', fields, options); head = options?.head; return query; },
         eq(field, value) { record('eq', field, value); return query; },
+        abortSignal(signal) { assert.ok(signal instanceof AbortSignal); return query; },
         order(field, direction) { record('order', field, direction); return query; },
         or(filter) { record('or', filter); return query; },
         range(start, end) { record('range', start, end); return query; },
@@ -36,6 +37,13 @@ function stub() {
         }
       };
       return query;
+    },
+    rpc(name, args, options) {
+      record('rpc', name, args, options);
+      return { async abortSignal(signal) {
+        assert.ok(signal instanceof AbortSignal);
+        return { data: state.boardAllowed };
+      } };
     },
     storage: {
       from(bucket) {
@@ -68,7 +76,16 @@ function stub() {
   return { api: createSupabaseApi(client, 'teacher'), calls, state };
 }
 
-test('public search selects approved publication copies without private columns', async () => {
+test('the board access indicator uses the server decision', async () => {
+  const { api, calls, state } = stub();
+  state.boardAllowed = true;
+  assert.equal(await api.canReadBoard(), true);
+  state.boardAllowed = false;
+  assert.equal(await api.canReadBoard(), false);
+  assert.deepEqual(calls[0], ['rpc', 'hermes_can_read_board', {}, { get: true }]);
+});
+
+test('board search selects approved publication copies without private columns', async () => {
   const { api, calls } = stub();
   const result = await api.list({ status: 'pending', term: 'a, ("b")*', offset: 12 });
   assert.equal(result.rows.length, 12);

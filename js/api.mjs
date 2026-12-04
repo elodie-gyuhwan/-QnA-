@@ -115,7 +115,8 @@ export function createSupabaseApi(client, teacherUid) {
   }
 
   async function getProfile(uid) {
-    const { data } = await checked(client.from(PROFILES).select(PROFILE_FIELDS).eq('user_id', uid).maybeSingle());
+    const { data } = await checked(client.from(PROFILES).select(PROFILE_FIELDS).eq('user_id', uid)
+      .abortSignal(AbortSignal.timeout(5000)).maybeSingle());
     return data || null;
   }
 
@@ -138,6 +139,11 @@ export function createSupabaseApi(client, teacherUid) {
   return {
     list,
     getProfile,
+    async canReadBoard() {
+      const { data } = await checked(client.rpc('hermes_can_read_board', {}, { get: true })
+        .abortSignal(AbortSignal.timeout(5000)));
+      return data === true;
+    },
     async registerProfile(values) {
       const { data } = await checked(client.from(PROFILES).insert(profilePayload(values)).select(PROFILE_FIELDS).single());
       return data;
@@ -214,7 +220,10 @@ export function createSupabaseApi(client, teacherUid) {
       await checked(client.auth.signOut());
     },
     onSessionChange(handler) {
-      client.auth.onAuthStateChange(() => setTimeout(handler, 0));
+      client.auth.onAuthStateChange(event => {
+        if (event === 'SIGNED_OUT') handler(event);
+        else setTimeout(handler, 0, event);
+      });
     }
   };
 }
@@ -234,7 +243,8 @@ export async function openApi(hostname) {
     document.head.append(sdk);
   });
   const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-    auth: { flowType: 'pkce', persistSession: true, detectSessionInUrl: true }
+    auth: { flowType: 'pkce', persistSession: true, detectSessionInUrl: true },
+    global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }) }
   });
   return createSupabaseApi(client, ADMIN_USER_UID);
 }

@@ -64,10 +64,14 @@ export function createPreviewApi() {
     if (user !== teacher) throw new Error('교사 전용 기능입니다.');
   }
 
+  const canReadBoard = () => user === teacher || (user === student && profiles.get(user.id)?.status === 'approved');
+
   return {
+    async canReadBoard() { return canReadBoard(); },
     async list({ status, term = '', offset = 0, teacher: teacherView = false, authorUid, mine = false }) {
       if (teacherView) requireTeacher();
       if (mine && user !== student) throw new Error('학생 로그인이 필요합니다.');
+      if (!teacherView && !mine && !canReadBoard()) return pageOf([]);
       const visible = rows.filter(row => {
         if (!teacherView && !mine) {
           return row.status === 'approved' && row.public_title &&
@@ -180,7 +184,7 @@ export function createPreviewApi() {
     },
     async signOut() {
       user = null;
-      setTimeout(handler, 0);
+      handler('SIGNED_OUT');
     },
     onSessionChange(callback) { handler = callback; }
   };

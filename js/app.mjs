@@ -3,11 +3,14 @@ import { accountRow, attachQuestionList, byId, message, publicQuestion, startDow
 import { attachStudentAccount } from './student.mjs';
 
 const preview = isLocalPreview(location.hostname);
-const panes = ['student-view', 'student-account', 'admin-view'].map(byId);
+const panes = ['login-view', 'student-view', 'student-account', 'admin-view'].map(byId);
 const askButton = byId('ask-button');
 const askDialog = byId('question-dialog');
 const teacherButton = byId('teacher-entry');
+const teacherLogin = byId('teacher-login');
+const retrySignout = byId('retry-signout');
 const googleButton = byId('google-login');
+const boardLink = byId('board-link');
 const loginDialog = byId('login-dialog');
 const loginForm = byId('login-form');
 const loginStatus = byId('login-status');
@@ -37,22 +40,19 @@ function oauthReturn(value) {
 }
 
 async function start() {
-  for (const button of [askButton, teacherButton, googleButton, byId('public-refresh')]) button.disabled = true;
   byId('preview-banner').hidden = !preview;
   byId('preview-login').hidden = !preview;
-  message(byId('public-status'), '질문을 불러오는 중입니다.');
+  message(accountNotice, '로그인 상태를 확인하는 중입니다.');
   const hasOAuthError = new URLSearchParams(location.search).has('error') || new URLSearchParams(location.hash.slice(1)).has('error');
 
   let api;
   try {
     api = await openApi(location.hostname);
   } catch {
-    const error = byId('startup-error');
-    message(error, 'HERMES에 연결하지 못했습니다. 인터넷 연결을 확인하고 페이지를 다시 열어 주세요.', 'error');
-    error.hidden = false;
-    message(byId('public-status'), '');
+    message(accountNotice, 'HERMES에 연결하지 못했습니다. 인터넷 연결을 확인하고 페이지를 다시 열어 주세요.', 'error');
     return;
   }
+  message(accountNotice, '');
   if (hasOAuthError) {
     oauthReturn(false);
     message(accountNotice, 'Google 로그인을 완료하지 못했습니다. 다시 시도해 주세요.', 'error');
@@ -60,13 +60,21 @@ async function start() {
 
   let user = null;
   let teacher = false;
+  let boardAllowed = false;
+  let signoutPending = false;
+  let accessCheck;
   let status = 'pending';
   let authorFilter = null;
   let countsTicket = 0;
   let sessionTicket = 0;
   let askTrigger = askButton;
   const publicBoard = attachQuestionList({
-    prefix: 'public', loadRows: options => api.list(options), renderRow: publicQuestion
+    prefix: 'public',
+    async loadRows(options) {
+      if (!boardAllowed || document.hidden) throw new Error('게시판 이용 승인이 필요합니다.');
+      return api.list(options);
+    },
+    renderRow: publicQuestion
   });
   const teacherBoard = attachQuestionList({
     prefix: 'admin',
@@ -79,11 +87,35 @@ async function start() {
     loadRows: options => api.students(options),
     renderRow: row => accountRow(row, { review: reviewStudent, history: showHistory, edit: editStudent })
   });
-  const studentAccount = attachStudentAccount({ api, navigate, ask: openQuestion, logout });
+  const studentAccount = attachStudentAccount({
+    api, navigate, ask: openQuestion, logout,
+    onProfileChange: profile => setBoardAccess(profile?.status === 'approved')
+  });
+
+  function clearQuestion() {
+    byId('question-form').reset();
+    message(byId('question-status'), '');
+    if (askDialog.open) askDialog.close();
+  }
+
+  function setBoardAccess(allowed) {
+    boardAllowed = allowed;
+    boardLink.hidden = !allowed;
+    askButton.hidden = teacher || !allowed;
+    if (allowed) return;
+    publicBoard.clear();
+    byId('public-search').value = '';
+    clearQuestion();
+    if (user && !api.isTeacherIdentity(user) && !byId('student-view').hidden) {
+      studentAccount.open(byId('student-title'), { checkProfile: false });
+    }
+  }
 
   function showPublic(destination) {
+    if (!boardAllowed) return;
     navigate(byId('student-view'), destination);
     byId('student-menu').open = false;
+    publicBoard.load();
   }
 
   function setTabCounts(counts) {
@@ -153,7 +185,7 @@ async function start() {
     try {
       await api.reviewStudent(profile.user_id, nextStatus);
       if (teacher) {
-        message(feedback, nextStatus === 'approved' ? '학생 이용을 승인했습니다.' : '학생의 새 질문 등록과 파일 업로드를 제한했습니다.', 'success');
+        message(feedback, nextStatus === 'approved' ? '학생 이용을 승인했습니다.' : '학생의 게시판 열람과 새 질문 등록을 제한했습니다.', 'success');
         await accountsBoard.load();
         byId('accounts-title').focus();
       }
@@ -188,19 +220,11 @@ async function start() {
     user = candidate;
     teacher = api.isTeacher(user);
     const teacherIdentity = api.isTeacherIdentity(user);
-    googleButton.hidden = Boolean(user);
-    teacherButton.hidden = Boolean(user && !teacherIdentity);
-    byId('teacher-entry-label').textContent = teacher ? '질문 관리' : '교사 로그인';
+    teacherButton.hidden = !teacher;
     const isNewStudent = studentAccount.setUser(user && !teacherIdentity ? user : null);
 
-    if (previous && previous !== user?.id) {
-      byId('question-form').reset();
-      message(byId('question-status'), '');
-      if (askDialog.open) askDialog.close();
-      showPublic();
-    }
+    if (previous !== user?.id || wasTeacher !== teacher) setBoardAccess(teacher);
     if (wasTeacher && !teacher) {
-      showPublic();
       countsTicket++;
       teacherBoard.clear();
       accountsBoard.clear();
@@ -214,28 +238,58 @@ async function start() {
       activateTab('pending');
       toggleAdmin(false);
     }
+    if (!user || (teacherIdentity && !teacher)) navigate(byId('login-view'));
     if (teacherIdentity && !teacher) {
       oauthReturn(false);
       message(accountNotice, '교사 계정은 교사 로그인에서 이메일과 비밀번호를 입력해 주세요.');
     }
-    if (isNewStudent && user) {
-      if (oauthReturn(false)) studentAccount.open(byId('profile-title'));
-      else studentAccount.refreshProfile();
+    if (teacher && !wasTeacher) showPublic();
+    if (isNewStudent && user && !teacherIdentity) {
+      const owner = user.id;
+      const destination = oauthReturn(false) ? byId('profile-title') : byId('student-title');
+      studentAccount.open(destination).then(profile => {
+        if (user?.id === owner && profile?.status === 'approved' && boardAllowed) showPublic(byId('hero-title'));
+      });
     }
   }
 
   async function refreshSession() {
+    if (signoutPending) return;
     const current = ++sessionTicket;
     try {
       const candidate = await api.getUser();
+      if (api.isTeacher(candidate) && !await api.canReadBoard()) {
+        if (current === sessionTicket) applyIdentity(null);
+        return;
+      }
       if (current === sessionTicket) applyIdentity(candidate);
     } catch {
       if (current === sessionTicket) applyIdentity(null);
     }
   }
 
+  async function refreshAccess() {
+    if (!user || document.hidden || accessCheck) return accessCheck;
+    const owner = user.id;
+    const current = sessionTicket;
+    accessCheck = (async () => {
+      if (teacher) {
+        const allowed = await api.canReadBoard().catch(() => false);
+        if (!allowed && user?.id === owner && sessionTicket === current) applyIdentity(null);
+      } else if (!api.isTeacherIdentity(user)) {
+        const profile = await studentAccount.refreshProfile({ quiet: true });
+        if (!profile && user?.id === owner && sessionTicket === current) await refreshSession();
+      }
+    })();
+    try {
+      await accessCheck;
+    } finally {
+      accessCheck = null;
+    }
+  }
+
   async function startGoogle() {
-    if (user || googleButton.disabled) return;
+    if ((user && !api.isTeacherIdentity(user)) || googleButton.disabled || signoutPending) return;
     googleButton.disabled = true;
     message(accountNotice, 'Google 로그인으로 이동합니다.');
     oauthReturn(true);
@@ -274,16 +328,26 @@ async function start() {
     if (!askDialog.open) askDialog.showModal();
   }
 
-  async function logout(button, feedback) {
+  async function logout(button) {
+    signoutPending = true;
+    sessionTicket++;
+    applyIdentity(null);
     button.disabled = true;
+    googleButton.disabled = true;
+    teacherLogin.disabled = true;
+    message(accountNotice, '로그아웃하는 중입니다.');
     try {
       await api.signOut();
-      sessionTicket++;
-      applyIdentity(null);
-      await publicBoard.load();
-      (button.id === 'logout-button' ? teacherButton : googleButton).focus();
+      signoutPending = false;
+      retrySignout.hidden = true;
+      googleButton.disabled = false;
+      teacherLogin.disabled = false;
+      message(accountNotice, '');
+      (button.id === 'logout-button' ? teacherLogin : googleButton).focus();
     } catch {
-      message(feedback, '로그아웃하지 못했습니다. 잠시 후 다시 시도해 주세요.', 'error');
+      retrySignout.hidden = false;
+      message(accountNotice, '서버에서 로그아웃을 완료하지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.', 'error');
+      retrySignout.focus();
     } finally {
       button.disabled = false;
     }
@@ -318,7 +382,7 @@ async function start() {
           (reopened?.querySelector('summary') || tabs.find(tab => tab.dataset.status === status)).focus();
         }
       }
-      await Promise.all([refreshCounts(), publicBoard.load()]);
+      await refreshCounts();
     } catch {
       if (teacher) message(actionStatus, '저장하지 못했습니다. 질문 상태와 권한을 확인한 뒤 다시 시도해 주세요.', 'error');
     } finally {
@@ -370,19 +434,21 @@ async function start() {
   }
   byId('home-link').addEventListener('click', event => {
     event.preventDefault();
-    showPublic(byId('hero-title'));
+    if (boardAllowed) showPublic(byId('hero-title'));
+    else if (user && !api.isTeacherIdentity(user)) studentAccount.open();
+    else navigate(byId('login-view'), byId('access-title'));
   });
   byId('board-link').addEventListener('click', event => {
     event.preventDefault();
     showPublic(byId('public-title'));
   });
   askDialog.addEventListener('close', () => { if (user && !teacher) askTrigger.focus(); });
-  loginDialog.addEventListener('close', () => { if (!teacher) teacherButton.focus(); });
+  loginDialog.addEventListener('close', () => { if (!teacher) teacherLogin.focus(); });
   askButton.addEventListener('click', () => openQuestion(askButton));
   googleButton.addEventListener('click', startGoogle);
-  teacherButton.addEventListener('click', () => {
-    if (teacher) openTeacher();
-    else if (!user || api.isTeacherIdentity(user)) {
+  teacherButton.addEventListener('click', openTeacher);
+  teacherLogin.addEventListener('click', () => {
+    if ((!user || api.isTeacherIdentity(user)) && !signoutPending) {
       message(loginStatus, '');
       loginDialog.showModal();
     }
@@ -427,7 +493,7 @@ async function start() {
     const password = byId('login-password');
     try {
       const candidate = await api.signIn(byId('login-email').value.trim(), password.value);
-      if (!api.isTeacher(candidate)) {
+      if (!api.isTeacher(candidate) || !await api.canReadBoard()) {
         await api.signOut();
         applyIdentity(null);
         message(loginStatus, '이 계정에는 질문 관리 권한이 없습니다.', 'error');
@@ -450,11 +516,34 @@ async function start() {
   });
 
   const teacherLogout = byId('logout-button');
-  teacherLogout.addEventListener('click', () => logout(teacherLogout, sessionStatus));
-  api.onSessionChange(refreshSession);
-  publicBoard.load();
+  teacherLogout.addEventListener('click', () => logout(teacherLogout));
+  retrySignout.addEventListener('click', () => logout(retrySignout));
+  api.onSessionChange(event => {
+    if (event === 'SIGNED_OUT') {
+      sessionTicket++;
+      applyIdentity(null);
+    } else {
+      refreshSession();
+    }
+  });
+  function clearBoardOnLeave() {
+    publicBoard.clear();
+    byId('admin-view').inert = true;
+  }
+  async function resumeBoard() {
+    if (document.hidden) return;
+    await refreshAccess();
+    if (document.hidden) return;
+    byId('admin-view').inert = false;
+    if (boardAllowed && !byId('student-view').hidden) publicBoard.load();
+  }
+  document.addEventListener('visibilitychange', () => document.hidden ? clearBoardOnLeave() : resumeBoard());
+  window.addEventListener('pagehide', clearBoardOnLeave);
+  window.addEventListener('pageshow', event => { if (event.persisted) resumeBoard(); });
+  setInterval(refreshAccess, 5000);
   await refreshSession();
-  for (const button of [askButton, teacherButton, googleButton, byId('public-refresh')]) button.disabled = false;
+  googleButton.disabled = false;
+  teacherLogin.disabled = false;
 }
 
 start();
